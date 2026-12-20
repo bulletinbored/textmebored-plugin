@@ -11,10 +11,17 @@ if (is_dir($sessionDir) && is_writable($sessionDir)) {
 }
 require_once __DIR__ . '/../../src/bootstrap.php';
 require_once __DIR__ . '/../../src/helpers.php';
+require_once __DIR__ . '/functions.php';
 
-// bootstrap.php has already loaded the core translation scope and defined t(),
-// so no separate i18n bootstrap is needed here. Translation files are JSON-only
-// and are never included as PHP.
+// bootstrap.php has already loaded the core translation scope and defined t().
+// This endpoint is served directly (no PluginManager), so load the plugin scope
+// here as well. Translation files are JSON-only and are never included as PHP.
+$tmLang = $GLOBALS['lang'] ?? 'en';
+$tmTranslations = load_lang_file(__DIR__ . '/lang/' . $tmLang . '.json');
+if ($tmLang !== 'en') {
+    $tmTranslations += load_lang_file(__DIR__ . '/lang/en.json');
+}
+App::getInstance()->i18n['plugin:textmebored'] = $tmTranslations;
 
 header('Content-Type: application/json');
 
@@ -36,7 +43,7 @@ $apiUrl = $pluginUrl . '/api.php';
 
 if (!isset($_SESSION['user_id'])) {
     http_response_code(403);
-    echo json_encode(['error' => 'Login required']);
+    echo json_encode(['error' => pt('textmebored', 'login_required')]);
     exit;
 }
 
@@ -53,6 +60,7 @@ if (($config['db_driver'] ?? 'sqlite') === 'mysql') {
     $pdo = new PDO('sqlite:' . ($config['db_path'] ?? __DIR__ . '/../../data/database.sqlite'));
 }
 $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
+App::getInstance()->pdo = $pdo;
 
 // Ensure the private_messages table exists at runtime. This endpoint is
 // standalone and does not run textmebored_init(), and a migrated/production DB
@@ -60,7 +68,11 @@ $pdo->setAttribute(PDO::ATTR_ERRMODE, PDO::ERRMODE_EXCEPTION);
 ensure_private_messages_table($pdo);
 
 function textmebored_validate_csrf_token($token) {
-    return isset($_SESSION['csrf_token']) && hash_equals($_SESSION['csrf_token'], $token);
+    $token = (string)$token;
+    if (function_exists('csrf_validate_token_value')) {
+        return csrf_validate_token_value($token);
+    }
+    return isset($_SESSION['csrf_token']) && hash_equals((string)$_SESSION['csrf_token'], $token);
 }
 
 if ($method === 'GET') {
@@ -122,7 +134,7 @@ if ($method === 'GET') {
         $otherUserId = (int)($_GET['user_id'] ?? 0);
         if ($otherUserId <= 0) {
             http_response_code(400);
-            echo json_encode(['error' => 'Invalid user']);
+            echo json_encode(['error' => pt('textmebored', 'invalid_user')]);
             exit;
         }
 
@@ -166,7 +178,7 @@ if ($method === 'GET') {
         $username = trim($_GET['username'] ?? '');
         if ($username === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Username is required']);
+            echo json_encode(['error' => pt('textmebored', 'username_required')]);
             exit;
         }
 
@@ -176,7 +188,7 @@ if ($method === 'GET') {
 
         if (!$userId) {
             http_response_code(404);
-            echo json_encode(['error' => 'User not found']);
+            echo json_encode(['error' => pt('textmebored', 'user_not_found')]);
             exit;
         }
 
@@ -188,18 +200,18 @@ if ($method === 'GET') {
     }
 
     http_response_code(400);
-    echo json_encode(['error' => 'Invalid action']);
+    echo json_encode(['error' => pt('textmebored', 'invalid_action')]);
     exit;
 }
 
 if ($method === 'POST') {
     if (!textmebored_validate_csrf_token($_POST['csrf_token'] ?? '')) {
         http_response_code(403);
-        echo json_encode(['error' => 'CSRF token invalid']);
+        echo json_encode(['error' => pt('textmebored', 'csrf_invalid')]);
         exit;
     }
 
-    $action = $_POST['action'] ?? '';
+    $action = $_POST['action'] ?? $_GET['action'] ?? '';
     if ($action === '') {
         $requestUri = parse_url($_SERVER['REQUEST_URI'] ?? '', PHP_URL_PATH);
         $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
@@ -213,7 +225,7 @@ if ($method === 'POST') {
 
         if ($recipientId <= 0 || $content === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Recipient and content are required']);
+            echo json_encode(['error' => pt('textmebored', 'recipient_content_required')]);
             exit;
         }
 
@@ -221,7 +233,7 @@ if ($method === 'POST') {
         $recipientStmt->execute([$recipientId]);
         if (!$recipientStmt->fetchColumn()) {
             http_response_code(400);
-            echo json_encode(['error' => 'Recipient not found']);
+            echo json_encode(['error' => pt('textmebored', 'recipient_not_found')]);
             exit;
         }
 
@@ -230,49 +242,14 @@ if ($method === 'POST') {
             VALUES (?, ?, '', ?)
         ");
         $stmt->execute([$_SESSION['user_id'], $recipientId, $content]);
-        $messageId = $pdo->lastInsertId();
+        $messageId = (int)$pdo->lastInsertId();
 
-        // In-app notification for the recipient (textmebored owns this). The
-        // email is sent just below.
-        $senderStmt = $pdo->prepare("SELECT username FROM users WHERE id = ?");
-        $senderStmt->execute([$_SESSION['user_id']]);
-        $senderName = $senderStmt->fetchColumn() ?: 'Someone';
-        $cfg = App::getInstance()->config;
-        $baseUrl = rtrim($cfg['base_url'] ?? '', '/');
-        if (empty($baseUrl)) {
-            // Fallback: derive from request, stripping plugin path
-            $baseUrl = rtrim(str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME'])), '/');
-            $baseUrl = preg_replace('#/plugins/[^/]+.*$#', '', $baseUrl);
-        }
-        $pmLink = $baseUrl . '/messages?conversation=' . (int)$_SESSION['user_id'];
-        $notifMsg = t('pm_notification', ['sender' => escape($senderName)]);
-        create_notification($pdo, (int)$recipientId, 'pm', $notifMsg, $notifMsg, $pmLink);
-
-        // Notify the recipient by email (case 8).
-        $senderStmt = $pdo->prepare("SELECT username, email FROM users WHERE id = ?");
-        $senderStmt->execute([$_SESSION['user_id']]);
-        $sender = $senderStmt->fetch(PDO::FETCH_ASSOC);
-        $recipientStmt = $pdo->prepare("SELECT username, email FROM users WHERE id = ?");
-        $recipientStmt->execute([$recipientId]);
-        $recipient = $recipientStmt->fetch(PDO::FETCH_ASSOC);
-        if ($recipient && !empty($recipient['email'])) {
-            $subject = t('new_pm_subject', ['sender' => $sender['username'] ?? 'Someone']);
-            $body = t('new_pm_body', [
-                'username' => escape($recipient['username'] ?? ''),
-                'sender' => escape($sender['username'] ?? 'Someone'),
-                'message' => escape(mb_substr($content, 0, 500)),
-                'link' => $baseUrl . '/messages?conversation=' . $recipientId,
-            ]);
-            try {
-                send_email($recipient['email'], $subject, $body);
-            } catch (Throwable $e) {
-                error_log('textmebored: email notification failed: ' . $e->getMessage());
-            }
-        }
+        // In-app notification and email for the recipient.
+        textmebored_notify_new_message($pdo, (int)$_SESSION['user_id'], $recipientId, $content);
 
         echo json_encode([
             'success' => true,
-            'message_id' => $pdo->lastInsertId(),
+            'message_id' => $messageId,
         ]);
         exit;
     }
@@ -281,7 +258,7 @@ if ($method === 'POST') {
         $username = trim($_POST['username'] ?? '');
         if ($username === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Username is required']);
+            echo json_encode(['error' => pt('textmebored', 'username_required')]);
             exit;
         }
 
@@ -291,7 +268,7 @@ if ($method === 'POST') {
 
         if (!$userId) {
             http_response_code(404);
-            echo json_encode(['error' => 'User not found']);
+            echo json_encode(['error' => pt('textmebored', 'user_not_found')]);
             exit;
         }
 
@@ -306,7 +283,7 @@ if ($method === 'POST') {
         $query = trim($_POST['query'] ?? '');
         if ($query === '') {
             http_response_code(400);
-            echo json_encode(['error' => 'Query is required']);
+            echo json_encode(['error' => pt('textmebored', 'query_required')]);
             exit;
         }
 
@@ -324,10 +301,10 @@ if ($method === 'POST') {
     }
 
     http_response_code(400);
-    echo json_encode(['error' => 'Invalid action']);
+    echo json_encode(['error' => pt('textmebored', 'invalid_action')]);
     exit;
 }
 
 http_response_code(405);
-echo json_encode(['error' => 'Method not allowed']);
+echo json_encode(['error' => pt('textmebored', 'method_not_allowed')]);
 exit;

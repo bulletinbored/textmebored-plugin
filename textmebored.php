@@ -6,6 +6,8 @@
  * License: BSD Zero Clause License
  */
 
+require_once __DIR__ . '/functions.php';
+
 function textmebored_init() {
     $pluginManager = App::getInstance()->pluginManager;
     $config = App::getInstance()->config;
@@ -58,13 +60,17 @@ function textmebored_init() {
         }
     }
 
+    if (function_exists('generate_csrf_token')) {
+        generate_csrf_token();
+    }
+
     $tmVer = function($rel) use ($pluginUrl) {
         $f = __DIR__ . '/' . $rel;
         return $pluginUrl . '/' . $rel . '?v=' . (file_exists($f) ? filemtime($f) : time());
     };
     $cssUrl = $tmVer('assets/css/textmebored.css');
     $jsUrl = $tmVer('assets/js/textmebored.js');
-    $csrfToken = htmlspecialchars($_SESSION['csrf_token'] ?? '', ENT_QUOTES);
+    $csrfToken = $_SESSION['csrf_token'] ?? '';
     $nonce = function_exists('csp_nonce') ? csp_nonce() : '';
 
     // User list used to power the recipient autocomplete in the composer
@@ -78,9 +84,39 @@ function textmebored_init() {
     }
     $tmUsersJson = json_encode($tmUsers);
 
+    $ptLabel = function($key, $fallback) {
+        $value = function_exists('pt') ? pt('textmebored', $key) : $key;
+        return ($value === $key || $value === '') ? $fallback : $value;
+    };
+    $i18n = [
+        'messages' => $ptLabel('messages', 'Messages'),
+        'conversation' => $ptLabel('conversation', 'Conversation'),
+        'no_messages' => $ptLabel('no_messages', 'No messages yet'),
+        'no_messages_start' => $ptLabel('no_messages_start', 'No messages yet. Start the conversation!'),
+        'type_message' => $ptLabel('type_message', 'Type a message...'),
+        'send' => $ptLabel('send', 'Send'),
+        'new_message' => $ptLabel('new_message', 'New message'),
+        'new_message_title' => $ptLabel('new_message_title', 'New Message'),
+        'to_username' => $ptLabel('to_username', 'To (username)'),
+        'enter_username' => $ptLabel('enter_username', 'Enter username'),
+        'message' => $ptLabel('message', 'Message'),
+        'unknown_user' => $ptLabel('unknown_user', 'Unknown'),
+        'please_enter_recipient' => $ptLabel('please_enter_recipient', 'Please enter a recipient'),
+        'user_not_found' => $ptLabel('user_not_found', 'User not found'),
+        'failed_to_send' => $ptLabel('failed_to_send', 'Failed to send message'),
+        'error_sending' => $ptLabel('error_sending', 'Error sending message'),
+        'error_resolving' => $ptLabel('error_resolving', 'Error resolving user'),
+        'just_now' => $ptLabel('just_now', 'Just now'),
+        'minutes_ago' => $ptLabel('minutes_ago', '{n}m ago'),
+        'hours_ago' => $ptLabel('hours_ago', '{n}h ago'),
+        'view_all' => $ptLabel('view_all', 'View all'),
+        'open_messages' => $ptLabel('open_messages', 'Open messages'),
+        'no_messages_short' => $ptLabel('no_messages_short', 'No messages yet'),
+    ];
+
     $head = '<link href="' . $cssUrl . '" rel="stylesheet">' . "\n";
     $nonce = App::getInstance()->cspNonce ?? '';
-    $head .= '<script nonce="' . htmlspecialchars($nonce, ENT_QUOTES, 'UTF-8') . '">window.textmebored = window.textmebored || {};window.textmebored.apiUrl = ' . json_encode($apiUrl) . ';window.textmebored.baseUrl = ' . json_encode($baseUrl) . ';window.textmebored.csrfToken = ' . json_encode($csrfToken) . ';window.textmebored.currentUserId = ' . json_encode($_SESSION['user_id'] ?? 0) . ';window.textmebored.users = ' . $tmUsersJson . ';</script>' . "\n";
+    $head .= '<script nonce="' . htmlspecialchars($nonce, ENT_QUOTES, 'UTF-8') . '">window.textmebored = window.textmebored || {};window.textmebored.apiUrl = ' . json_encode($apiUrl) . ';window.textmebored.baseUrl = ' . json_encode($baseUrl) . ';window.textmebored.csrfToken = ' . json_encode($csrfToken) . ';window.textmebored.currentUserId = ' . json_encode($_SESSION['user_id'] ?? 0) . ';window.textmebored.users = ' . $tmUsersJson . ';window.textmebored.i18n = ' . json_encode($i18n, JSON_UNESCAPED_UNICODE) . ';</script>' . "\n";
 
     $footer = '<script src="' . $jsUrl . '" nonce="' . htmlspecialchars($nonce, ENT_QUOTES, 'UTF-8') . '"></script>' . "\n";
 
@@ -144,6 +180,7 @@ function textmebored_handle_page(string $method): void
         if ($recipientId > 0 && $content !== '') {
             $stmt = $pdo->prepare("INSERT INTO private_messages (sender_id, recipient_id, subject, content) VALUES (?, ?, '', ?)");
             $stmt->execute([$_SESSION['user_id'], $recipientId, $content]);
+            textmebored_notify_new_message($pdo, (int)$_SESSION['user_id'], $recipientId, $content);
         }
         redirect(rtrim(base_url(), '/') . '/messages?conversation=' . $recipientId);
     }

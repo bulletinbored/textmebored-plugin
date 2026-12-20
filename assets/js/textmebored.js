@@ -11,6 +11,40 @@
     var actionsContainer = null;
     var emptyMsg = null;
 
+    var I18N = (window.textmebored && window.textmebored.i18n) || {};
+    var I18N_DEFAULTS = {
+        messages: 'Messages',
+        conversation: 'Conversation',
+        no_messages_short: 'No messages yet',
+        no_messages_start: 'No messages yet. Start the conversation!',
+        type_message: 'Type a message...',
+        send: 'Send',
+        new_message_title: 'New Message',
+        to_username: 'To (username)',
+        enter_username: 'Enter username',
+        message: 'Message',
+        unknown_user: 'Unknown',
+        please_enter_recipient: 'Please enter a recipient',
+        user_not_found: 'User not found',
+        failed_to_send: 'Failed to send message',
+        error_sending: 'Error sending message',
+        error_resolving: 'Error resolving user',
+        just_now: 'Just now',
+        minutes_ago: '{n}m ago',
+        hours_ago: '{n}h ago',
+        view_all: 'View all',
+        open_messages: 'Open messages'
+    };
+    function tr(key, params) {
+        var text = I18N[key] || I18N_DEFAULTS[key] || key;
+        if (params) {
+            Object.keys(params).forEach(function (k) {
+                text = text.replace(new RegExp('\\{' + k + '\\}', 'g'), params[k]);
+            });
+        }
+        return text;
+    }
+
     function escapeHtml(str) {
         if (!str) return '';
         return str
@@ -25,9 +59,9 @@
         var now = new Date();
         var diff = Math.floor((now - date) / 1000);
 
-        if (diff < 60) return 'Just now';
-        if (diff < 3600) return Math.floor(diff / 60) + 'm ago';
-        if (diff < 86400) return Math.floor(diff / 3600) + 'h ago';
+        if (diff < 60) return tr('just_now');
+        if (diff < 3600) return tr('minutes_ago', { n: Math.floor(diff / 60) });
+        if (diff < 86400) return tr('hours_ago', { n: Math.floor(diff / 3600) });
         return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
     }
 
@@ -83,7 +117,7 @@
 
             var title = document.createElement('div');
             title.className = 'text-truncate';
-            title.textContent = c.other_username || 'Unknown';
+            title.textContent = c.other_username || tr('unknown_user');
 
             var message = document.createElement('div');
             message.className = 'small text-muted text-truncate';
@@ -114,7 +148,7 @@
         isLoading = true;
 
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', window.textmebored.apiUrl + '/conversations', true);
+        xhr.open('GET', window.textmebored.apiUrl + '?action=conversations', true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== 4) return;
@@ -136,7 +170,7 @@
 
     function fetchMessages(userId) {
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', window.textmebored.apiUrl + '/messages?user_id=' + encodeURIComponent(userId), true);
+        xhr.open('GET', window.textmebored.apiUrl + '?action=messages&user_id=' + encodeURIComponent(userId), true);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== 4) return;
@@ -167,13 +201,13 @@
 
         var modalHtml = '<div class="textmebored-modal">';
         modalHtml += '<div class="textmebored-modal-header">';
-        modalHtml += '<span class="textmebored-modal-title">Conversation</span>';
+        modalHtml += '<span class="textmebored-modal-title">' + escapeHtml(tr('conversation')) + '</span>';
         modalHtml += '<button class="textmebored-modal-close">&times;</button>';
         modalHtml += '</div>';
         modalHtml += '<div class="textmebored-modal-messages">';
 
         if (!messages || messages.length === 0) {
-            modalHtml += '<div class="text-center text-muted py-4">No messages yet. Start the conversation!</div>';
+            modalHtml += '<div class="text-center text-muted py-4">' + escapeHtml(tr('no_messages_start')) + '</div>';
         } else {
             messages.forEach(function (m) {
                 var isMe = m.sender_id == window.textmebored.currentUserId;
@@ -190,7 +224,7 @@
         modalHtml += '<input type="hidden" name="csrf_token" value="' + escapeHtml(window.textmebored.csrfToken || '') + '">';
         modalHtml += '<input type="hidden" name="action" value="send">';
         modalHtml += '<input type="hidden" name="recipient_id" value="' + otherUserId + '">';
-        modalHtml += '<input type="text" name="content" class="textmebored-reply-input" placeholder="Type a message..." required autocomplete="off">';
+        modalHtml += '<input type="text" name="content" class="textmebored-reply-input" placeholder="' + escapeHtml(tr('type_message')) + '" required autocomplete="off">';
         modalHtml += '<button type="submit" class="textmebored-reply-btn"><i class="fas fa-paper-plane"></i></button>';
         modalHtml += '</form>';
         modalHtml += '</div>';
@@ -248,7 +282,7 @@
 
     var modalHtml = '<div class="textmebored-modal">';
     modalHtml += '<div class="textmebored-modal-header">';
-    modalHtml += '<span class="textmebored-modal-title">New Message</span>';
+    modalHtml += '<span class="textmebored-modal-title">' + escapeHtml(tr('new_message_title')) + '</span>';
     modalHtml += '<button class="textmebored-modal-close">&times;</button>';
     modalHtml += '</div>';
     modalHtml += '<div class="textmebored-modal-input" style="padding:16px;">';
@@ -264,9 +298,9 @@
     }
     datalistHtml += '</datalist>';
     modalHtml += datalistHtml;
-    modalHtml += '<div class="mb-3" style="position:relative;"><label class="form-label">To (username)</label><input type="text" name="to_username" id="textmebored-username" class="form-control" list="' + datalistId + '" placeholder="Enter username" required autocomplete="off"><div id="textmebored-user-suggestions" class="position-absolute" style="top:100%;left:0;right:0;background:white;border:1px solid #ccc;max-height:200px;overflow-y:auto;z-index:1100;display:none;"></div></div>';
-    modalHtml += '<div class="mb-3"><label class="form-label">Message</label><input type="text" name="content" class="form-control" placeholder="Type a message..." required autocomplete="off"></div>';
-    modalHtml += '<button type="submit" class="btn btn-forum btn-sm"><i class="fas fa-paper-plane me-1"></i>Send</button>';
+    modalHtml += '<div class="mb-3" style="position:relative;"><label class="form-label">' + escapeHtml(tr('to_username')) + '</label><input type="text" name="to_username" id="textmebored-username" class="form-control" list="' + datalistId + '" placeholder="' + escapeHtml(tr('enter_username')) + '" required autocomplete="off"><div id="textmebored-user-suggestions" class="position-absolute" style="top:100%;left:0;right:0;background:white;border:1px solid #ccc;max-height:200px;overflow-y:auto;z-index:1100;display:none;"></div></div>';
+    modalHtml += '<div class="mb-3"><label class="form-label">' + escapeHtml(tr('message')) + '</label><input type="text" name="content" class="form-control" placeholder="' + escapeHtml(tr('type_message')) + '" required autocomplete="off"></div>';
+    modalHtml += '<button type="submit" class="btn btn-forum btn-sm"><i class="fas fa-paper-plane me-1"></i>' + escapeHtml(tr('send')) + '</button>';
     modalHtml += '</form>';
     modalHtml += '</div>';
     modalHtml += '</div>';
@@ -306,7 +340,7 @@
         
         debounceTimer = setTimeout(function() {
             var xhr = new XMLHttpRequest();
-            xhr.open('POST', window.textmebored.apiUrl + '/search_users', true);
+            xhr.open('POST', window.textmebored.apiUrl, true);
             xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
             xhr.setRequestHeader('Accept', 'application/json');
             xhr.onreadystatechange = function () {
@@ -334,7 +368,7 @@
                     }
                 }
             };
-            xhr.send('query=' + encodeURIComponent(query) + '&csrf_token=' + encodeURIComponent(window.textmebored.csrfToken || ''));
+            xhr.send('action=search_users&query=' + encodeURIComponent(query) + '&csrf_token=' + encodeURIComponent(window.textmebored.csrfToken || ''));
         }, 300);
     });
 
@@ -353,20 +387,24 @@
 
         var username = usernameInput.value.trim();
         if (!username) {
-            alert('Please enter a recipient');
+            alert(tr('please_enter_recipient'));
             return;
         }
 
         var resolveXhr = new XMLHttpRequest();
-        resolveXhr.open('POST', window.textmebored.apiUrl + '/resolve_user', true);
+        resolveXhr.open('POST', window.textmebored.apiUrl, true);
         resolveXhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
         resolveXhr.setRequestHeader('Accept', 'application/json');
         resolveXhr.onreadystatechange = function () {
-            if (resolveXhr.readyState === 4 && resolveXhr.status === 200) {
+            if (resolveXhr.readyState === 4) {
+                if (resolveXhr.status !== 200) {
+                    alert(tr('user_not_found'));
+                    return;
+                }
                 try {
                     var rdata = JSON.parse(resolveXhr.responseText);
                     if (!rdata.success) {
-                        alert(rdata.error || 'User not found');
+                        alert(rdata.error || tr('user_not_found'));
                         return;
                     }
                     var recipientId = rdata.user_id;
@@ -376,23 +414,27 @@
                     sendXhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
                     sendXhr.setRequestHeader('Accept', 'application/json');
                     sendXhr.onreadystatechange = function () {
-                        if (sendXhr.readyState === 4 && sendXhr.status === 200) {
+                        if (sendXhr.readyState === 4) {
+                            if (sendXhr.status !== 200) {
+                                alert(tr('failed_to_send'));
+                                return;
+                            }
                             try {
                                 var sdata = JSON.parse(sendXhr.responseText);
                                 if (sdata.success) {
                                     modal.remove();
                                     openConversation(recipientId, username);
                                 } else {
-                                    alert(sdata.error || 'Failed to send message');
+                                    alert(sdata.error || tr('failed_to_send'));
                                 }
                             } catch (err) {
-                                alert('Error sending message');
+                                alert(tr('error_sending'));
                             }
                         }
                     };
                     sendXhr.send('action=send&recipient_id=' + encodeURIComponent(recipientId) + '&content=' + encodeURIComponent(content) + '&csrf_token=' + encodeURIComponent(window.textmebored.csrfToken || ''));
                 } catch (err) {
-                    alert('Error resolving user');
+                    alert(tr('error_resolving'));
                 }
             }
         };
@@ -438,6 +480,7 @@
             navItem = toggle.closest('li') || toggle.parentNode;
         }
         toggle.id = 'textmebored-nav-anchor';
+        navItem.id = 'textmebored-nav-item';
         // Make it a standard Bootstrap dropdown toggle so the caret matches the
         // notifications bell and Bootstrap handles positioning (no overflow).
         toggle.classList.add('dropdown-toggle');
@@ -450,7 +493,7 @@
         dropdown.style.width = '320px';
         dropdown.style.maxHeight = '400px';
         dropdown.style.overflowY = 'auto';
-        dropdown.innerHTML = '<li class="dropdown-header d-flex justify-content-between align-items-center"><span><i class="fas fa-envelope me-1"></i>Messages</span><a class="small" href="' + window.textmebored.baseUrl + '/messages">View all</a></li><li><hr class="dropdown-divider"></li><li class="textmebored-empty-msg dropdown-item-text text-center text-muted py-3">No messages yet</li>';
+        dropdown.innerHTML = '<li class="dropdown-header d-flex justify-content-between align-items-center"><span><i class="fas fa-envelope me-1"></i>' + escapeHtml(tr('messages')) + '</span><a class="small" href="' + window.textmebored.baseUrl + '/messages">' + escapeHtml(tr('view_all')) + '</a></li><li><hr class="dropdown-divider"></li><li class="textmebored-empty-msg dropdown-item-text text-center text-muted py-3">' + escapeHtml(tr('no_messages_short')) + '</li>';
 
         navItem.appendChild(dropdown);
 
@@ -470,7 +513,7 @@
         var viewMessagesBtn = document.createElement('a');
         viewMessagesBtn.className = 'dropdown-item text-center';
         viewMessagesBtn.href = window.textmebored.baseUrl + '/messages';
-        viewMessagesBtn.innerHTML = '<i class="fas fa-envelope me-2"></i>Open messages';
+        viewMessagesBtn.innerHTML = '<i class="fas fa-envelope me-2"></i>' + escapeHtml(tr('open_messages'));
 
         actionsContainer.appendChild(viewMessagesBtn);
 
@@ -504,7 +547,7 @@
             var viewMessagesBtn = document.createElement('a');
             viewMessagesBtn.className = 'dropdown-item text-center';
             viewMessagesBtn.href = window.textmebored.baseUrl + '/messages';
-            viewMessagesBtn.innerHTML = '<i class="fas fa-envelope me-2"></i>Open messages';
+            viewMessagesBtn.innerHTML = '<i class="fas fa-envelope me-2"></i>' + escapeHtml(tr('open_messages'));
 
             actionsContainer.appendChild(viewMessagesBtn);
 

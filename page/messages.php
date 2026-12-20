@@ -1,24 +1,24 @@
 <?php
 include __DIR__.'/../../../views/header.php';
 $baseUrl = rtrim(base_url(), '/');
-render_header('Messages'); ?>
+render_header(pt('textmebored', 'messages')); ?>
     <nav aria-label="breadcrumb">
         <ol class="breadcrumb">
             <li class="breadcrumb-item"><a href="<?= url('home') ?>"><?= t('all_discussions') ?></a></li>
             <?php if (!empty($messages ?? null)): ?>
-                <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/messages"><?= t('messages') ?></a></li>
-                <li class="breadcrumb-item active"><?= escape($otherUsername ?? 'Conversation') ?></li>
+                <li class="breadcrumb-item"><a href="<?= $baseUrl ?>/messages"><?= escape(pt('textmebored', 'messages')) ?></a></li>
+                <li class="breadcrumb-item active"><?= escape($otherUsername ?? pt('textmebored', 'conversation')) ?></li>
             <?php else: ?>
-                <li class="breadcrumb-item active"><?= t('messages') ?></li>
+                <li class="breadcrumb-item active"><?= escape(pt('textmebored', 'messages')) ?></li>
             <?php endif; ?>
         </ol>
     </nav>
 
-    <h1 class="page-title mb-3"><i class="fas fa-envelope me-2"></i><?= t('messages') ?></h1>
+    <h1 class="page-title mb-3"><i class="fas fa-envelope me-2"></i><?= escape(pt('textmebored', 'messages')) ?></h1>
 
     <?php if (!empty($messages ?? null)): ?>
         <?php if (!empty($otherUsername ?? '')): ?>
-            <a href="<?= $baseUrl ?>/messages" class="btn btn-sm btn-outline-secondary mb-3"><i class="fas fa-arrow-left me-1"></i>Back to conversations</a>
+            <a href="<?= $baseUrl ?>/messages" class="btn btn-sm btn-outline-secondary mb-3"><i class="fas fa-arrow-left me-1"></i><?= escape(pt('textmebored', 'back_to_conversations')) ?></a>
         <?php endif; ?>
 
         <?php
@@ -46,7 +46,7 @@ render_header('Messages'); ?>
             <a href="<?= url('profile', ['user' => $otherUsername ?? '']) ?>" class="post-side-avatar">
                 <?= render_avatar($otherUsername ?? '', $otherAvatar, 44) ?>
             </a>
-            <a href="<?= url('profile', ['user' => $otherUsername ?? '']) ?>" class="fw-semibold"><?= escape($otherUsername ?? 'Conversation') ?></a>
+            <a href="<?= url('profile', ['user' => $otherUsername ?? '']) ?>" class="fw-semibold"><?= escape($otherUsername ?? pt('textmebored', 'conversation')) ?></a>
         </div>
 
         <div class="card mb-3">
@@ -71,8 +71,8 @@ render_header('Messages'); ?>
             <div class="card-body">
                 <div class="input-group">
                     <input type="hidden" name="csrf_token" value="<?= generate_csrf_token() ?>">
-                    <input type="text" name="content" class="form-control" placeholder="Type a message..." required autocomplete="off">
-                    <button type="submit" class="btn btn-brand"><i class="fas fa-paper-plane me-1"></i>Send</button>
+                    <input type="text" name="content" class="form-control" placeholder="<?= escape(pt('textmebored', 'type_message')) ?>" required autocomplete="off">
+                    <button type="submit" class="btn btn-brand"><i class="fas fa-paper-plane me-1"></i><?= escape(pt('textmebored', 'send')) ?></button>
                 </div>
             </div>
         </form>
@@ -85,7 +85,7 @@ render_header('Messages'); ?>
                 <a href="<?= $baseUrl ?>/messages?conversation=<?= $c['other_user_id'] ?>" class="list-group-item list-group-item-action <?= ($c['unread_count'] ?? 0) > 0 ? 'list-group-item-warning' : '' ?>">
                     <div class="d-flex justify-content-between align-items-start">
                         <div>
-                            <h6 class="mb-1"><?= escape($c['other_username'] ?? 'Unknown') ?></h6>
+                            <h6 class="mb-1"><?= escape($c['other_username'] ?? pt('textmebored', 'unknown_user')) ?></h6>
                             <p class="mb-1 small text-muted"><?= escape($c['last_message'] ?? '') ?></p>
                             <small class="text-muted"><i class="fas fa-clock me-1"></i><?= escape($cFormattedDate) ?></small>
                         </div>
@@ -97,14 +97,14 @@ render_header('Messages'); ?>
             <?php endforeach; ?>
         </div>
                      <div class="mt-3">
-                         <button class="btn btn-brand btn-sm textmebored-new-msg-btn"><i class="fas fa-envelope me-1"></i>New message</button>
+                         <button class="btn btn-brand btn-sm textmebored-new-msg-btn"><i class="fas fa-envelope me-1"></i><?= escape(pt('textmebored', 'new_message')) ?></button>
                       </div>
                   <?php else: ?>
         <div class="card">
             <div class="card-body text-center py-5 text-muted">
                 <i class="fas fa-inbox fa-2x mb-3"></i>
-                <p class="mb-0">No messages yet. Click "New message" to start a conversation.</p>
-                <button class="btn btn-brand btn-sm mt-3 textmebored-new-msg-btn"><i class="fas fa-envelope me-1"></i>New message</button>
+                <p class="mb-0"><?= escape(pt('textmebored', 'no_messages_hint')) ?></p>
+                <button class="btn btn-brand btn-sm mt-3 textmebored-new-msg-btn"><i class="fas fa-envelope me-1"></i><?= escape(pt('textmebored', 'new_message')) ?></button>
             </div>
         </div>
     <?php endif; ?>
